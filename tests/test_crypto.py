@@ -52,10 +52,21 @@ def test_generate_password_complexity() -> None:
 
 
 def test_analyze_password_strength() -> None:
-    weak = analyze_password_strength("abc")
-    assert weak.score_label == "Weak"
+    weak = analyze_password_strength("Password123!")
+    assert weak.score_label in {"Very Weak", "Weak"}
+    assert weak.score < 2
     assert len(weak.feedback) > 0
 
     strong = analyze_password_strength("V3ry$trong&RandomPass2026!")
-    assert strong.score_label == "Very Strong"
-    assert strong.feedback == []
+    assert strong.score >= 3
+
+
+def test_password_strength_detects_repetition_and_sequences() -> None:
+    assert analyze_password_strength("aaaaaaaaaaaaaaaa").score < 2
+    assert analyze_password_strength("abc123abc123").score < 3
+
+
+def test_password_strength_handles_long_values_with_bounded_scoring() -> None:
+    result = analyze_password_strength("a" * 100)
+    assert result.score < 2
+    assert "Only the first 72 characters were scored" in result.feedback

@@ -1,4 +1,3 @@
-import math
 import os
 import secrets
 import string
@@ -6,6 +5,7 @@ from dataclasses import dataclass
 
 from argon2.low_level import Type, hash_secret_raw
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from zxcvbn import zxcvbn
 
 SALT_SIZE = 16
 NONCE_SIZE = 12
@@ -14,10 +14,10 @@ KEY_SIZE = 32  # 256-bit AES key
 
 @dataclass(frozen=True)
 class PasswordStrength:
-    """Result of evaluating a password's entropy and character diversity."""
+    """Result of estimating password guessability with pattern-aware scoring."""
 
     score_label: str
-    entropy_bits: float
+    score: int
     length: int
     feedback: list[str]
 
@@ -84,49 +84,21 @@ def generate_password(length: int = 20, use_symbols: bool = True) -> str:
 
 
 def analyze_password_strength(password: str) -> PasswordStrength:
-    """Estimate password entropy in bits and provide security feedback."""
-    has_lower = any(c.islower() for c in password)
-    has_upper = any(c.isupper() for c in password)
-    has_digit = any(c.isdigit() for c in password)
-    has_symbol = any(not c.isalnum() for c in password)
-
-    pool_size = 0
-    if has_lower:
-        pool_size += 26
-    if has_upper:
-        pool_size += 26
-    if has_digit:
-        pool_size += 10
-    if has_symbol:
-        pool_size += 32
-
-    entropy = len(password) * math.log2(pool_size) if pool_size > 0 and password else 0.0
-    entropy = round(entropy, 1)
-
-    feedback: list[str] = []
-    if len(password) < 12:
-        feedback.append("Use at least 12 characters")
-    if not has_upper:
-        feedback.append("Add uppercase letters")
-    if not has_lower:
-        feedback.append("Add lowercase letters")
-    if not has_digit:
-        feedback.append("Add numbers")
-    if not has_symbol:
-        feedback.append("Add special symbols")
-
-    if entropy < 40:
-        label = "Weak"
-    elif entropy < 60:
-        label = "Moderate"
-    elif entropy < 80:
-        label = "Strong"
-    else:
-        label = "Very Strong"
+    """Estimate guessability using common-password and pattern matching."""
+    max_scored_length = 72
+    result = zxcvbn(password[:max_scored_length])
+    score = int(result["score"])
+    labels = ("Very Weak", "Weak", "Moderate", "Strong", "Very Strong")
+    feedback = list(result["feedback"].get("suggestions", []))
+    warning = result["feedback"].get("warning")
+    if warning:
+        feedback.insert(0, warning)
+    if len(password) > max_scored_length:
+        feedback.append("Only the first 72 characters were scored")
 
     return PasswordStrength(
-        score_label=label,
-        entropy_bits=entropy,
+        score_label=labels[score],
+        score=score,
         length=len(password),
         feedback=feedback,
     )

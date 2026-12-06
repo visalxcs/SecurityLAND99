@@ -31,31 +31,24 @@ def _resolve_vault(vault_path: Path | None) -> VaultStorage:
     return VaultStorage(Path.home() / ".vaultkeep" / "vault.db")
 
 
-def _prompt_master_password(master_password: str | None) -> str:
-    if master_password is not None:
-        return master_password
+def _prompt_master_password() -> str:
     return typer.prompt("Master password", hide_input=True)
 
 
 @app.command()
 def init(
     vault: Path | None = typer.Option(None, "--vault", help="Path to the vault database."),
-    master_password: str | None = typer.Option(
-        None, "--master-password", help="Master password (prompts securely if omitted)."
-    ),
 ) -> None:
     """Initialize a new encrypted password vault."""
     storage = _resolve_vault(vault)
-    password = (
-        master_password
-        if master_password is not None
-        else typer.prompt("Create master password", hide_input=True, confirmation_prompt=True)
+    password = typer.prompt(
+        "Create master password", hide_input=True, confirmation_prompt=True
     )
     strength = analyze_password_strength(password)
-    if strength.entropy_bits < 40:
+    if strength.score < 3:
         console.print(
             f"[yellow]Warning:[/yellow] Master password strength is {strength.score_label} "
-            f"({strength.entropy_bits} bits)."
+            f"({strength.score}/4)."
         )
     try:
         storage.initialize(password)
@@ -70,19 +63,15 @@ def init(
 def add(
     service: str = typer.Argument(..., help="Service or website name (e.g. github)."),
     username: str = typer.Option(..., "--username", "-u", prompt=True, help="Account username."),
-    password: str | None = typer.Option(
-        None, "--password", "-p", help="Account password (prompts if omitted)."
-    ),
     generate: bool = typer.Option(
         False, "--generate", "-g", help="Generate a secure random password automatically."
     ),
     notes: str = typer.Option("", "--notes", "-n", help="Optional encrypted notes."),
     vault: Path | None = typer.Option(None, "--vault", help="Path to the vault database."),
-    master_password: str | None = typer.Option(None, "--master-password", hidden=True),
 ) -> None:
     """Add or update an encrypted credential entry."""
     storage = _resolve_vault(vault)
-    mp = _prompt_master_password(master_password)
+    mp = _prompt_master_password()
 
     try:
         key = storage.unlock(mp)
@@ -93,8 +82,6 @@ def add(
     if generate:
         secret = generate_password()
         console.print(f"[cyan]Generated password:[/cyan] {secret}")
-    elif password is not None:
-        secret = password
     else:
         secret = typer.prompt("Account password", hide_input=True)
 
@@ -107,11 +94,10 @@ def get(
     service: str = typer.Argument(..., help="Service name to retrieve."),
     show: bool = typer.Option(False, "--show", "-s", help="Reveal password in terminal output."),
     vault: Path | None = typer.Option(None, "--vault", help="Path to the vault database."),
-    master_password: str | None = typer.Option(None, "--master-password", hidden=True),
 ) -> None:
     """Retrieve a decrypted credential entry."""
     storage = _resolve_vault(vault)
-    mp = _prompt_master_password(master_password)
+    mp = _prompt_master_password()
 
     try:
         key = storage.unlock(mp)
@@ -135,11 +121,10 @@ def get(
 @app.command("list")
 def list_entries(
     vault: Path | None = typer.Option(None, "--vault", help="Path to the vault database."),
-    master_password: str | None = typer.Option(None, "--master-password", hidden=True),
 ) -> None:
     """List all stored services and usernames (passwords stay hidden)."""
     storage = _resolve_vault(vault)
-    mp = _prompt_master_password(master_password)
+    mp = _prompt_master_password()
 
     try:
         key = storage.unlock(mp)
@@ -165,11 +150,10 @@ def list_entries(
 def delete(
     service: str = typer.Argument(..., help="Service name to delete."),
     vault: Path | None = typer.Option(None, "--vault", help="Path to the vault database."),
-    master_password: str | None = typer.Option(None, "--master-password", hidden=True),
 ) -> None:
     """Delete a credential entry from the vault."""
     storage = _resolve_vault(vault)
-    mp = _prompt_master_password(master_password)
+    mp = _prompt_master_password()
 
     try:
         storage.unlock(mp)
@@ -186,21 +170,22 @@ def generate(
     length: int = typer.Option(20, "--length", "-l", min=8, max=128, help="Password length."),
     no_symbols: bool = typer.Option(False, "--no-symbols", help="Exclude special symbols."),
 ) -> None:
-    """Generate a cryptographically random password and show its entropy."""
+    """Generate a cryptographically random password and estimate its strength."""
     pw = generate_password(length=length, use_symbols=not no_symbols)
     strength = analyze_password_strength(pw)
     console.print(f"[bold green]{pw}[/bold green]")
-    console.print(f"Strength: [cyan]{strength.score_label}[/cyan] ({strength.entropy_bits} bits)")
+    console.print(
+        f"Strength: [cyan]{strength.score_label}[/cyan] ({strength.score}/4 estimated score)"
+    )
 
 
 @app.command()
 def audit(
     vault: Path | None = typer.Option(None, "--vault", help="Path to the vault database."),
-    master_password: str | None = typer.Option(None, "--master-password", hidden=True),
 ) -> None:
-    """Audit all stored passwords for weak entropy and password reuse."""
+    """Audit stored passwords for guessability and password reuse."""
     storage = _resolve_vault(vault)
-    mp = _prompt_master_password(master_password)
+    mp = _prompt_master_password()
 
     try:
         key = storage.unlock(mp)
@@ -217,7 +202,7 @@ def audit(
     table = Table(title="Vault Security Audit")
     table.add_column("Service", style="bold cyan")
     table.add_column("Strength")
-    table.add_column("Entropy (bits)")
+    table.add_column("Score / 4")
     table.add_column("Issues")
 
     weak_or_reused = 0
@@ -233,7 +218,7 @@ def audit(
         table.add_row(
             entry.service,
             strength.score_label,
-            str(strength.entropy_bits),
+            str(strength.score),
             issue_text,
         )
 

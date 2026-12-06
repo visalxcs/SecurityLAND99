@@ -13,7 +13,8 @@ def test_cli_full_workflow(tmp_path: Path) -> None:
 
     init_res = runner.invoke(
         app,
-        ["init", "--vault", str(vault_file), "--master-password", mp],
+        ["init", "--vault", str(vault_file)],
+        input=f"{mp}\n{mp}\n",
     )
     assert init_res.exit_code == 0
     assert "Vault initialized" in init_res.stdout
@@ -25,19 +26,17 @@ def test_cli_full_workflow(tmp_path: Path) -> None:
             "github",
             "--username",
             "visal",
-            "--password",
-            "weak",
             "--vault",
             str(vault_file),
-            "--master-password",
-            mp,
         ],
+        input=f"{mp}\nweak\n",
     )
     assert add_res.exit_code == 0
 
     list_res = runner.invoke(
         app,
-        ["list", "--vault", str(vault_file), "--master-password", mp],
+        ["list", "--vault", str(vault_file)],
+        input=f"{mp}\n",
     )
     assert list_res.exit_code == 0
     assert "github" in list_res.stdout
@@ -45,28 +44,32 @@ def test_cli_full_workflow(tmp_path: Path) -> None:
 
     get_masked = runner.invoke(
         app,
-        ["get", "github", "--vault", str(vault_file), "--master-password", mp],
+        ["get", "github", "--vault", str(vault_file)],
+        input=f"{mp}\n",
     )
     assert get_masked.exit_code == 0
     assert "weak" not in get_masked.stdout
 
     get_shown = runner.invoke(
         app,
-        ["get", "github", "--show", "--vault", str(vault_file), "--master-password", mp],
+        ["get", "github", "--show", "--vault", str(vault_file)],
+        input=f"{mp}\n",
     )
     assert get_shown.exit_code == 0
     assert "weak" in get_shown.stdout
 
     audit_res = runner.invoke(
         app,
-        ["audit", "--vault", str(vault_file), "--master-password", mp],
+        ["audit", "--vault", str(vault_file)],
+        input=f"{mp}\n",
     )
     assert audit_res.exit_code == 0
     assert "Weak" in audit_res.stdout
 
     del_res = runner.invoke(
         app,
-        ["delete", "github", "--vault", str(vault_file), "--master-password", mp],
+        ["delete", "github", "--vault", str(vault_file)],
+        input=f"{mp}\n",
     )
     assert del_res.exit_code == 0
 

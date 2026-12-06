@@ -7,7 +7,8 @@ A **zero-knowledge encrypted password vault CLI** built with Python using **Argo
 - **Key Derivation**: Uses **Argon2id** (`argon2-cffi`, 64 MiB memory cost, 3 iterations, 4 lanes) with a unique 128-bit random salt per vault to derive a 256-bit encryption key. The master password is never stored on disk.
 - **Authenticated Encryption**: Uses **AES-256-GCM** (`cryptography`) with a fresh 96-bit random nonce per encryption and **Associated Authenticated Data (AAD)** bound to the service name to prevent ciphertext tampering or entry swapping.
 - **CSPRNG Password Generation**: Generates passwords using Python's `secrets` module (never `random`).
-- **Security Auditor**: Built-in `audit` command checks all stored credentials for low entropy, missing character classes, and password reuse across services.
+- **Security Auditor**: Built-in `audit` command checks stored credentials for guessability and password reuse across services.
+- **Password Strength Estimates**: Uses pattern-aware guessability scoring for common passwords, repetitions, and sequences. Scores are estimates, not guarantees.
 
 ## Tech Stack
 
@@ -29,6 +30,8 @@ pip install -e ".[dev]"
 ```
 
 ### 2. Initialize your vault & manage credentials
+
+The CLI prompts for the master password without putting it in shell history or process arguments.
 
 ```bash
 # Initialize a new encrypted vault
