@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "vaultkeep-cli"
 version = "0.1.0"
@@ -37,3 +41,6 @@ ignore = ["B008"]
 
 [tool.vercel]
 entrypoint = "app.main:app"
+
+[tool.setuptools.packages.find]
+include = ["vaultkeep*", "app*"]
